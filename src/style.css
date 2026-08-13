@@ -10,7 +10,8 @@ body,
 
 body {
   overflow: hidden;
-  background: #050914;
+  background:
+    radial-gradient(circle at 50% 40%, #14264a 0%, #060b1b 45%, #02040c 100%);
   color: #ffffff;
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
@@ -18,4 +19,5 @@ body {
 canvas {
   display: block;
   margin: 0 auto;
+  box-shadow: 0 0 60px rgba(54, 123, 255, 0.2);
 }

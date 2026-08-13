@@ -19,7 +19,18 @@ React is intentionally not part of the initial game runtime. It can be introduce
 
 ## Current milestone
 
-The initial repository only proves that the Phaser application boots cleanly. Gameplay will be ported in small vertical slices.
+The v0 gameplay loop is now playable in Phaser:
+
+- title, rules, gameplay, and result screens
+- Normal / Hard / Test profiles
+- UFO movement and held-button beam fire
+- meteor, chaser, shooter, and boss phases
+- aimed enemy projectiles, collisions, health, invincibility, and score
+- local top-five ranking stored in the browser
+- parallax, projectile glow, impact particles, score popups, damage flash, and camera shake
+- title, invasion, and boss BGM plus gameplay sound effects
+
+The browser version intentionally uses `localStorage` for rankings. Broader browser-release work remains a later milestone.
 
 See [docs/development-plan.md](docs/development-plan.md) for the migration plan and architectural rules.
 
@@ -41,6 +52,17 @@ Type check only:
 ```bash
 npm run typecheck
 ```
+
+## Controls
+
+- `Enter`: start / confirm
+- `D`: change difficulty on the title screen
+- `R`: show rules, retry after saving a result
+- `↑` / `↓`: move the UFO
+- `Z`: hold to fire
+- `Esc`: return to the title screen
+
+On the result screen, enter up to 12 alphanumeric characters (plus spaces, `_`, or `-`) and press `Enter` to save the score.
 
 ## Repository policy
 

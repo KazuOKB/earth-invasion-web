@@ -163,6 +163,8 @@ Do not create empty architecture merely to match this diagram.
 
 ## 7. Migration roadmap
 
+Implementation note (2026-08-14): the first port established the complete v0 gameplay loop and screen flow before later content redesign. Phase 1, the relevant structural parts of Phase 3, the v0 enemy/boss flow, and most retained Phase 6 features are now present. The dedicated game-feel, automated-test, and browser-release passes remain active work.
+
 ### Phase 0 — Repository bootstrap
 
 Goal: establish a clean v1 codebase without touching v0.
