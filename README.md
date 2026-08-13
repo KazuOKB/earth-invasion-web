@@ -53,6 +53,12 @@ Type check only:
 npm run typecheck
 ```
 
+Automated characterization tests:
+
+```bash
+npm run test
+```
+
 ## Controls
 
 - `Enter`: start / confirm

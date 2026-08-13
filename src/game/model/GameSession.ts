@@ -2,6 +2,7 @@ import { HUD_HEIGHT, GAME_HEIGHT, GAME_WIDTH } from '../constants';
 import type { Difficulty, GamePhase, GameProfile } from '../data/profiles';
 import { PROFILES } from '../data/profiles';
 import { clamp, overlaps } from './geometry';
+import { StageController } from './StageController';
 import type { Body, Boss, Enemy, GameplayEvents, MovingBody, PlayerCommand } from './types';
 
 const PLAYER_SIZE = { width: 57, height: 38 };
@@ -14,14 +15,11 @@ const BOSS_SIZE = { width: 173, height: 150 };
 const BEAM_SIZE = { width: 24, height: 6 };
 const PROJECTILE_SIZE = { width: 14, height: 8 };
 const SCORE = { meteor: 100, chaser: 300, shooter: 500, bossHit: 100, clear: 2000 } as const;
-const PHASES: GamePhase[] = ['meteor', 'chaser', 'shooter', 'boss'];
 
 export class GameSession {
   readonly difficulty: Difficulty;
   readonly profile: GameProfile;
   readonly player: Body & { health: number; invincibility: number };
-  phase: GamePhase = 'meteor';
-  phaseElapsed = 0;
   score = 0;
   status: 'playing' | 'clear' | 'game-over' = 'playing';
   beams: MovingBody[] = [];
@@ -30,14 +28,15 @@ export class GameSession {
   boss: Boss | null = null;
 
   private beamCooldown = 0;
-  private meteorSpawnCooldown: number;
-  private chaserSpawnCooldown: number;
-  private shooterSpawnCooldown: number;
   private nextEnemyId = 1;
+  private readonly randomSource: () => number;
+  private readonly stage: StageController;
 
-  constructor(difficulty: Difficulty) {
+  constructor(difficulty: Difficulty, randomSource: () => number = Math.random) {
     this.difficulty = difficulty;
     this.profile = PROFILES[difficulty];
+    this.randomSource = randomSource;
+    this.stage = new StageController(this.profile);
     this.player = {
       x: 100,
       y: (HUD_HEIGHT + GAME_HEIGHT - PLAYER_SIZE.height) / 2,
@@ -45,14 +44,26 @@ export class GameSession {
       health: this.profile.player.maxHealth,
       invincibility: 0,
     };
-    this.meteorSpawnCooldown = this.profile.meteor.interval;
-    this.chaserSpawnCooldown = this.profile.chaser.interval;
-    this.shooterSpawnCooldown = this.profile.shooter.interval;
+  }
+
+  get phase(): GamePhase {
+    return this.stage.phase;
+  }
+
+  set phase(value: GamePhase) {
+    this.stage.phase = value;
+  }
+
+  get phaseElapsed(): number {
+    return this.stage.phaseElapsed;
+  }
+
+  set phaseElapsed(value: number) {
+    this.stage.phaseElapsed = value;
   }
 
   get remainingSeconds(): number | null {
-    if (this.phase === 'boss') return null;
-    return Math.max(this.profile.phaseDurations[this.phase] - this.phaseElapsed, 0);
+    return this.stage.remainingSeconds;
   }
 
   update(command: PlayerCommand, elapsed: number): GameplayEvents {
@@ -71,13 +82,13 @@ export class GameSession {
     this.moveProjectiles(elapsed);
     events.beamFired = this.updateWeapon(command, elapsed);
     this.moveEnemies(elapsed);
-    this.updateSpawning(elapsed);
+    for (const kind of this.stage.updateSpawning(elapsed)) this.spawnEnemy(kind);
     this.moveBoss(elapsed);
     this.updateEnemyFire(elapsed);
     this.resolveBeamEnemyCollisions(events);
     this.resolveBeamBossCollisions(events);
     if (this.status === 'playing') this.resolvePlayerCollisions(events);
-    if (this.status === 'playing') this.updatePhase(elapsed, events);
+    if (this.status === 'playing') this.updateStage(elapsed, events);
 
     return events;
   }
@@ -134,30 +145,6 @@ export class GameSession {
       }
     }
     this.enemies = this.enemies.filter((enemy) => enemy.x + enemy.width > 0);
-  }
-
-  private updateSpawning(elapsed: number): void {
-    if (this.phase === 'meteor' || this.phase === 'chaser') {
-      this.meteorSpawnCooldown -= elapsed;
-      while (this.meteorSpawnCooldown <= 0) {
-        this.spawnEnemy('meteor');
-        this.meteorSpawnCooldown += this.profile.meteor.interval;
-      }
-    }
-    if (this.phase === 'chaser') {
-      this.chaserSpawnCooldown -= elapsed;
-      while (this.chaserSpawnCooldown <= 0) {
-        this.spawnEnemy('chaser');
-        this.chaserSpawnCooldown += this.profile.chaser.interval;
-      }
-    }
-    if (this.phase === 'shooter') {
-      this.shooterSpawnCooldown -= elapsed;
-      while (this.shooterSpawnCooldown <= 0) {
-        this.spawnEnemy('shooter');
-        this.shooterSpawnCooldown += this.profile.shooter.interval;
-      }
-    }
   }
 
   private spawnEnemy(kind: Enemy['kind']): void {
@@ -278,13 +265,8 @@ export class GameSession {
     }
   }
 
-  private updatePhase(elapsed: number, events: GameplayEvents): void {
-    if (this.phase === 'boss') return;
-    this.phaseElapsed += elapsed;
-    const duration = this.profile.phaseDurations[this.phase];
-    if (this.phaseElapsed < duration) return;
-    this.phaseElapsed -= duration;
-    this.phase = PHASES[PHASES.indexOf(this.phase) + 1];
+  private updateStage(elapsed: number, events: GameplayEvents): void {
+    if (!this.stage.advance(elapsed)) return;
     events.phaseChanged = true;
     if (this.phase === 'boss') this.startBossBattle();
   }
@@ -303,6 +285,6 @@ export class GameSession {
   }
 
   private random(minimum: number, maximum: number): number {
-    return minimum + Math.random() * (maximum - minimum);
+    return minimum + this.randomSource() * (maximum - minimum);
   }
 }
