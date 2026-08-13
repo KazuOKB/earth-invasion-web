@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PROFILES } from '../data/profiles';
 import { STAGE_1_WAVES } from '../data/waves';
-import type { WaveDefinition } from '../data/waves';
+import type { EnemyKind, SpawnRequest, WaveDefinition } from '../data/waves';
 import { StageController } from './StageController';
 
 describe('StageController', () => {
@@ -15,27 +15,42 @@ describe('StageController', () => {
       ['chaser', 'shooter'],
       ['meteor', 'chaser', 'shooter'],
     ]);
+    expect(STAGE_1_WAVES.map((wave) => wave.enemies.map((group) => group.pattern ?? 'random'))).toEqual([
+      ['random'],
+      ['alternating'],
+      ['random'],
+      ['lanes', 'random'],
+      ['lanes'],
+      ['random', 'random'],
+      ['random', 'random', 'random'],
+    ]);
   });
 
   it('emits each scheduled enemy and waits for delayAfter before the boss', () => {
     const wave: WaveDefinition = {
       label: 'TEST MIX',
       enemies: [
-        { type: 'meteor', count: 2, interval: 1 },
-        { type: 'chaser', count: 1, interval: 1.5 },
+        { type: 'meteor', count: 2, interval: 1, pattern: 'alternating' },
+        { type: 'chaser', count: 1, interval: 1.5, pattern: 'lanes' },
       ],
       delayAfter: 0.5,
     };
     const stage = new StageController(PROFILES.normal, [wave]);
 
     expect(stage.remainingSeconds).toBe(2.5);
-    expect(stage.update(0.99).spawnKinds).toEqual([]);
-    expect(stage.update(0.01).spawnKinds).toEqual(['meteor']);
-    expect(stage.update(0.5).spawnKinds).toEqual(['chaser']);
-    expect(stage.update(0.5).spawnKinds).toEqual(['meteor']);
+    expect(stage.update(0.99).spawnRequests).toEqual([]);
+    expect(stage.update(0.01).spawnRequests).toEqual([
+      { type: 'meteor', pattern: 'alternating', patternIndex: 0 },
+    ]);
+    expect(stage.update(0.5).spawnRequests).toEqual([
+      { type: 'chaser', pattern: 'lanes', patternIndex: 0 },
+    ]);
+    expect(stage.update(0.5).spawnRequests).toEqual([
+      { type: 'meteor', pattern: 'alternating', patternIndex: 1 },
+    ]);
 
     const completed = stage.update(0.5);
-    expect(completed).toEqual({ spawnKinds: [], waveChanged: true, bossStarted: true });
+    expect(completed).toEqual({ spawnRequests: [], waveChanged: true, bossStarted: true });
     expect(stage.waveNumber).toBeNull();
     expect(stage.remainingSeconds).toBeNull();
   });
@@ -54,7 +69,7 @@ describe('StageController', () => {
     expect(firstTransition.waveChanged).toBe(true);
     expect(stage.waveNumber).toBe(2);
     expect(stage.waveElapsed).toBeCloseTo(0.1);
-    const spawned = [...firstTransition.spawnKinds];
+    const spawned = [...firstTransition.spawnRequests];
 
     while (stage.waveNumber !== null) {
       const remaining = stage.remainingSeconds;
@@ -62,7 +77,7 @@ describe('StageController', () => {
       if (remaining === null) break;
       const update = stage.update(remaining);
       expect(update.waveChanged).toBe(true);
-      spawned.push(...update.spawnKinds);
+      spawned.push(...update.spawnRequests);
     }
 
     expect(stage.waveNumber).toBeNull();
@@ -93,9 +108,9 @@ function durationBeforeBoss(difficulty: keyof typeof PROFILES): number {
   return duration;
 }
 
-function countKinds(kinds: Array<'meteor' | 'chaser' | 'shooter'>): Record<string, number> {
-  return kinds.reduce<Record<string, number>>((counts, kind) => {
-    counts[kind] = (counts[kind] ?? 0) + 1;
+function countKinds(requests: SpawnRequest[]): Record<string, number> {
+  return requests.reduce<Record<EnemyKind, number>>((counts, request) => {
+    counts[request.type] += 1;
     return counts;
-  }, {});
+  }, { meteor: 0, chaser: 0, shooter: 0 });
 }

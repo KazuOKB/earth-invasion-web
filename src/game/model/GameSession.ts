@@ -1,7 +1,9 @@
 import { HUD_HEIGHT, GAME_HEIGHT, GAME_WIDTH } from '../constants';
 import type { Difficulty, GameProfile } from '../data/profiles';
 import { PROFILES } from '../data/profiles';
+import type { SpawnRequest } from '../data/waves';
 import { clamp, overlaps } from './geometry';
+import { resolveSpawnY } from './spawnPatterns';
 import { StageController } from './StageController';
 import type { Body, Boss, Enemy, GameplayEvents, MovingBody, PlayerCommand } from './types';
 
@@ -146,14 +148,14 @@ export class GameSession {
     this.enemies = this.enemies.filter((enemy) => enemy.x + enemy.width > 0);
   }
 
-  private spawnEnemy(kind: Enemy['kind']): void {
-    const size = ENEMY_SIZES[kind];
+  private spawnEnemy(request: SpawnRequest): void {
+    const size = ENEMY_SIZES[request.type];
     let speed: number;
     let trackingSpeed = 0;
     let shotCooldown = 0;
-    if (kind === 'meteor') {
+    if (request.type === 'meteor') {
       speed = this.random(this.profile.meteor.minSpeed, this.profile.meteor.maxSpeed);
-    } else if (kind === 'chaser') {
+    } else if (request.type === 'chaser') {
       speed = this.profile.chaser.horizontalSpeed;
       trackingSpeed = this.profile.chaser.trackingSpeed;
     } else {
@@ -162,9 +164,9 @@ export class GameSession {
     }
     this.enemies.push({
       id: this.nextEnemyId++,
-      kind,
+      kind: request.type,
       x: GAME_WIDTH,
-      y: this.random(HUD_HEIGHT, GAME_HEIGHT - size.height),
+      y: resolveSpawnY(request, HUD_HEIGHT, GAME_HEIGHT - size.height, this.randomSource),
       ...size,
       speed,
       trackingSpeed,
@@ -264,7 +266,7 @@ export class GameSession {
 
   private updateStage(elapsed: number, events: GameplayEvents): void {
     const stageUpdate = this.stage.update(elapsed);
-    for (const kind of stageUpdate.spawnKinds) this.spawnEnemy(kind);
+    for (const request of stageUpdate.spawnRequests) this.spawnEnemy(request);
     if (!stageUpdate.waveChanged) return;
     events.waveChanged = true;
     if (stageUpdate.bossStarted) this.startBossBattle();

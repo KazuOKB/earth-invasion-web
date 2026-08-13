@@ -1,9 +1,17 @@
 export type EnemyKind = 'meteor' | 'chaser' | 'shooter';
+export type SpawnPattern = 'random' | 'alternating' | 'lanes';
+
+export interface SpawnRequest {
+  type: EnemyKind;
+  pattern: SpawnPattern;
+  patternIndex: number;
+}
 
 export interface WaveEnemyGroup {
   type: EnemyKind;
   count: number;
   interval: number;
+  pattern?: SpawnPattern;
 }
 
 export interface WaveDefinition {
@@ -20,7 +28,7 @@ export const STAGE_1_WAVES: WaveDefinition[] = [
   },
   {
     label: 'METEOR STORM',
-    enemies: [{ type: 'meteor', count: 8, interval: 1.2 }],
+    enemies: [{ type: 'meteor', count: 8, interval: 1.2, pattern: 'alternating' }],
     delayAfter: 2,
   },
   {
@@ -31,14 +39,14 @@ export const STAGE_1_WAVES: WaveDefinition[] = [
   {
     label: 'CROSSING PATHS',
     enemies: [
-      { type: 'meteor', count: 8, interval: 1.2 },
+      { type: 'meteor', count: 8, interval: 1.2, pattern: 'lanes' },
       { type: 'chaser', count: 4, interval: 1.8 },
     ],
     delayAfter: 2.4,
   },
   {
     label: 'SHOOTER LINE',
-    enemies: [{ type: 'shooter', count: 5, interval: 1.5 }],
+    enemies: [{ type: 'shooter', count: 5, interval: 1.5, pattern: 'lanes' }],
     delayAfter: 3,
   },
   {

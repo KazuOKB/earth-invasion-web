@@ -1,12 +1,9 @@
 import type { GameProfile } from '../data/profiles';
 import { STAGE_1_WAVES } from '../data/waves';
-import type { EnemyKind, WaveDefinition } from '../data/waves';
+import type { SpawnRequest, WaveDefinition } from '../data/waves';
 
-export type SpawnKind = EnemyKind;
-
-interface ScheduledSpawn {
+interface ScheduledSpawn extends SpawnRequest {
   at: number;
-  kind: SpawnKind;
   order: number;
 }
 
@@ -17,7 +14,7 @@ interface ScheduledWave {
 }
 
 export interface StageUpdate {
-  spawnKinds: SpawnKind[];
+  spawnRequests: SpawnRequest[];
   waveChanged: boolean;
   bossStarted: boolean;
 }
@@ -51,7 +48,7 @@ export class StageController {
   }
 
   update(elapsed: number): StageUpdate {
-    const spawnKinds: SpawnKind[] = [];
+    const spawnRequests: SpawnRequest[] = [];
     let waveChanged = false;
     let remainingElapsed = Math.max(elapsed, 0);
 
@@ -64,7 +61,8 @@ export class StageController {
         this.nextSpawnIndex < wave.spawns.length
         && wave.spawns[this.nextSpawnIndex].at <= targetElapsed + Number.EPSILON
       ) {
-        spawnKinds.push(wave.spawns[this.nextSpawnIndex].kind);
+        const { type, pattern, patternIndex } = wave.spawns[this.nextSpawnIndex];
+        spawnRequests.push({ type, pattern, patternIndex });
         this.nextSpawnIndex += 1;
       }
 
@@ -78,7 +76,7 @@ export class StageController {
       waveChanged = true;
     }
 
-    return { spawnKinds, waveChanged, bossStarted: waveChanged && !this.currentWave };
+    return { spawnRequests, waveChanged, bossStarted: waveChanged && !this.currentWave };
   }
 
   private get currentWave(): ScheduledWave | undefined {
@@ -92,7 +90,9 @@ function scheduleWave(definition: WaveDefinition, profile: GameProfile): Schedul
     const interval = group.interval * profile.wave.intervalScale;
     return Array.from({ length: count }, (_, spawnIndex) => ({
       at: interval * (spawnIndex + 1),
-      kind: group.type,
+      type: group.type,
+      pattern: group.pattern ?? 'random',
+      patternIndex: spawnIndex,
       order: groupIndex,
     }));
   });

@@ -113,6 +113,22 @@ describe('GameSession characterization', () => {
     expect(first.enemies[0].speed).toBe(
       PROFILES.test.meteor.minSpeed + 0.25 * (PROFILES.test.meteor.maxSpeed - PROFILES.test.meteor.minSpeed),
     );
+    expect(first.enemies[0].y).toBe(HUD_HEIGHT + 0.75 * (GAME_HEIGHT - 130 - HUD_HEIGHT));
+  });
+
+  it('applies the Wave 2 alternating appearance pattern before normal enemy movement', () => {
+    const session = createSession(() => 0.5);
+    const firstWaveDuration = session.remainingSeconds;
+    expect(firstWaveDuration).not.toBeNull();
+    if (firstWaveDuration === null) return;
+
+    session.update(idle, firstWaveDuration);
+    session.enemies = [];
+    const interval = STAGE_1_WAVES[1].enemies[0].interval * PROFILES.test.wave.intervalScale;
+    session.update(idle, interval);
+    session.update(idle, interval);
+
+    expect(session.enemies.map((enemy) => enemy.y)).toEqual([154, 316]);
   });
 
   it('reuses the Test profile to advance all short waves and spawn the boss', () => {
