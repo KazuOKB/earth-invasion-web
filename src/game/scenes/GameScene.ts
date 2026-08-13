@@ -2,6 +2,7 @@ import * as Phaser from 'phaser';
 import { ASSET_KEYS, GAME_HEIGHT, GAME_WIDTH, HUD_HEIGHT } from '../constants';
 import type { Difficulty } from '../data/profiles';
 import { CombatEffects } from '../effects/CombatEffects';
+import { SpaceBackground } from '../effects/SpaceBackground';
 import { GameSession } from '../model/GameSession';
 import type { GameplayEvents, MovingBody } from '../model/types';
 import { playMusic, playSoundEffect, unlockAudio } from '../services/audio';
@@ -10,8 +11,6 @@ import { COLORS } from './sceneHelpers';
 interface GameSceneData {
   difficulty: Difficulty;
 }
-
-const PHASE_LABELS = { meteor: 'METEOR', chaser: 'CHASER', shooter: 'SHOOTER', boss: 'BOSS' } as const;
 
 export class GameScene extends Phaser.Scene {
   private session!: GameSession;
@@ -24,9 +23,9 @@ export class GameScene extends Phaser.Scene {
   private projectileGraphics?: Phaser.GameObjects.Graphics;
   private hudGraphics?: Phaser.GameObjects.Graphics;
   private hudText?: Phaser.GameObjects.Text;
-  private phaseBanner?: Phaser.GameObjects.Text;
+  private waveBanner?: Phaser.GameObjects.Text;
   private damageFlash?: Phaser.GameObjects.Rectangle;
-  private backgroundLayers: Phaser.GameObjects.TileSprite[] = [];
+  private background?: SpaceBackground;
 
   constructor() {
     super('game');
@@ -35,18 +34,13 @@ export class GameScene extends Phaser.Scene {
   init(data: GameSceneData): void {
     this.session = new GameSession(data.difficulty ?? 'normal');
     this.enemyImages.clear();
-    this.backgroundLayers = [];
+    this.background = undefined;
   }
 
   create(): void {
     unlockAudio(this);
     playMusic(this, 'invasion');
-    const background = this.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, ASSET_KEYS.background).setOrigin(0);
-    const middle = this.add.tileSprite(0, HUD_HEIGHT, GAME_WIDTH, GAME_HEIGHT - HUD_HEIGHT, ASSET_KEYS.background)
-      .setOrigin(0).setAlpha(0.18).setBlendMode(Phaser.BlendModes.ADD);
-    const foreground = this.add.tileSprite(0, HUD_HEIGHT, GAME_WIDTH, GAME_HEIGHT - HUD_HEIGHT, ASSET_KEYS.background)
-      .setOrigin(0).setAlpha(0.08).setScale(1.35).setBlendMode(Phaser.BlendModes.ADD);
-    this.backgroundLayers = [background, middle, foreground];
+    this.background = new SpaceBackground(this);
 
     this.playerImage = this.add.image(0, 0, ASSET_KEYS.player).setOrigin(0);
     this.effects = new CombatEffects(this);
@@ -54,10 +48,10 @@ export class GameScene extends Phaser.Scene {
     this.damageFlash = this.add.rectangle(0, HUD_HEIGHT, GAME_WIDTH, GAME_HEIGHT - HUD_HEIGHT, 0xff2020, 0).setOrigin(0).setDepth(20);
     this.hudGraphics = this.add.graphics().setDepth(30);
     this.hudText = this.add.text(18, 14, '', { fontFamily: 'monospace', fontSize: '16px', color: COLORS.text, lineSpacing: 13 }).setDepth(31);
-    this.phaseBanner = this.add.text(GAME_WIDTH / 2, 135, 'METEOR PHASE', {
-      fontFamily: 'monospace', fontSize: '30px', color: COLORS.orange,
+    this.waveBanner = this.add.text(GAME_WIDTH / 2, 135, this.stageBannerText(), {
+      fontFamily: 'monospace', fontSize: '26px', color: COLORS.orange, align: 'center', lineSpacing: 7,
     }).setOrigin(0.5).setDepth(40);
-    this.tweens.add({ targets: this.phaseBanner, alpha: 0, y: 120, duration: 1100, delay: 500 });
+    this.tweens.add({ targets: this.waveBanner, alpha: 0, y: 120, duration: 1100, delay: 500 });
 
     this.cursors = this.input.keyboard?.createCursorKeys();
     this.fireKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.Z);
@@ -68,9 +62,7 @@ export class GameScene extends Phaser.Scene {
 
   update(_time: number, deltaMilliseconds: number): void {
     const elapsed = Math.min(deltaMilliseconds / 1000, 0.05);
-    this.backgroundLayers[0].tilePositionX += 8 * elapsed;
-    this.backgroundLayers[1].tilePositionX += 22 * elapsed;
-    this.backgroundLayers[2].tilePositionX += 40 * elapsed;
+    this.background?.update(elapsed);
 
     const verticalDirection = this.cursors?.up.isDown ? -1 : this.cursors?.down.isDown ? 1 : 0;
     const events = this.session.update({ verticalDirection, fire: this.fireKey?.isDown ?? false }, elapsed);
@@ -95,9 +87,9 @@ export class GameScene extends Phaser.Scene {
     if (events.playerHit) this.showPlayerDamage();
     if (events.playerHit === 'projectile') playSoundEffect(this, 'enemy-attack-hit');
     else if (events.playerHit === 'contact') playSoundEffect(this, 'player-hit');
-    if (events.phaseChanged) {
-      this.showPhaseBanner();
-      if (this.session.phase === 'boss') playMusic(this, 'boss');
+    if (events.waveChanged) {
+      this.showWaveBanner();
+      if (this.session.boss) playMusic(this, 'boss');
     }
     if (events.finished) {
       this.scene.start('result', {
@@ -196,7 +188,10 @@ export class GameScene extends Phaser.Scene {
     graphics.clear().fillStyle(0x060a1c, 0.96).fillRect(0, 0, GAME_WIDTH, HUD_HEIGHT);
     graphics.lineStyle(2, 0x506491).lineBetween(0, HUD_HEIGHT - 1, GAME_WIDTH, HUD_HEIGHT - 1);
     const time = this.session.remainingSeconds === null ? 'NO LIMIT' : `${this.session.remainingSeconds.toFixed(1)}s`;
-    this.hudText?.setText(`PROFILE ${this.session.profile.label}    PHASE ${PHASE_LABELS[this.session.phase]}    TIME ${time}\nLIFE ${'♥'.repeat(this.session.player.health)}${'♡'.repeat(this.session.profile.player.maxHealth - this.session.player.health)}                                 SCORE ${this.session.score}`);
+    const stage = this.session.waveNumber === null
+      ? 'BOSS'
+      : `WAVE ${this.session.waveNumber}/${this.session.waveCount} ${this.session.waveLabel}`;
+    this.hudText?.setText(`PROFILE ${this.session.profile.label}    ${stage}    TIME ${time}\nLIFE ${'♥'.repeat(this.session.player.health)}${'♡'.repeat(this.session.profile.player.maxHealth - this.session.player.health)}                                 SCORE ${this.session.score}`);
     if (this.session.boss) {
       const ratio = this.session.boss.health / this.session.profile.boss.maxHealth;
       graphics.fillStyle(0x2d3246).fillRect(510, 68, 220, 12);
@@ -216,9 +211,15 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.shake(180, 0.009);
   }
 
-  private showPhaseBanner(): void {
-    this.phaseBanner?.setText(`${PHASE_LABELS[this.session.phase]} PHASE`).setPosition(GAME_WIDTH / 2, 135).setAlpha(1);
-    if (this.phaseBanner) this.tweens.add({ targets: this.phaseBanner, alpha: 0, y: 120, duration: 1100, delay: 500 });
+  private showWaveBanner(): void {
+    if (this.waveBanner) this.tweens.killTweensOf(this.waveBanner);
+    this.waveBanner?.setText(this.stageBannerText()).setPosition(GAME_WIDTH / 2, 135).setAlpha(1);
+    if (this.waveBanner) this.tweens.add({ targets: this.waveBanner, alpha: 0, y: 120, duration: 1100, delay: 500 });
+  }
+
+  private stageBannerText(): string {
+    if (this.session.waveNumber === null) return 'BOSS INCOMING';
+    return `WAVE ${this.session.waveNumber}\n${this.session.waveLabel}`;
   }
 
   private returnToTitle(): void {

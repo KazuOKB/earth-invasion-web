@@ -1,5 +1,5 @@
 import { HUD_HEIGHT, GAME_HEIGHT, GAME_WIDTH } from '../constants';
-import type { Difficulty, GamePhase, GameProfile } from '../data/profiles';
+import type { Difficulty, GameProfile } from '../data/profiles';
 import { PROFILES } from '../data/profiles';
 import { clamp, overlaps } from './geometry';
 import { StageController } from './StageController';
@@ -46,20 +46,20 @@ export class GameSession {
     };
   }
 
-  get phase(): GamePhase {
-    return this.stage.phase;
+  get waveNumber(): number | null {
+    return this.stage.waveNumber;
   }
 
-  set phase(value: GamePhase) {
-    this.stage.phase = value;
+  get waveCount(): number {
+    return this.stage.waveCount;
   }
 
-  get phaseElapsed(): number {
-    return this.stage.phaseElapsed;
+  get waveLabel(): string {
+    return this.stage.waveLabel;
   }
 
-  set phaseElapsed(value: number) {
-    this.stage.phaseElapsed = value;
+  get waveElapsed(): number {
+    return this.stage.waveElapsed;
   }
 
   get remainingSeconds(): number | null {
@@ -72,7 +72,7 @@ export class GameSession {
       destroyed: [],
       bossHits: [],
       playerHit: null,
-      phaseChanged: false,
+      waveChanged: false,
       finished: null,
     };
     if (this.status !== 'playing') return events;
@@ -82,7 +82,6 @@ export class GameSession {
     this.moveProjectiles(elapsed);
     events.beamFired = this.updateWeapon(command, elapsed);
     this.moveEnemies(elapsed);
-    for (const kind of this.stage.updateSpawning(elapsed)) this.spawnEnemy(kind);
     this.moveBoss(elapsed);
     this.updateEnemyFire(elapsed);
     this.resolveBeamEnemyCollisions(events);
@@ -186,13 +185,11 @@ export class GameSession {
   }
 
   private updateEnemyFire(elapsed: number): void {
-    if (this.phase === 'shooter') {
-      for (const shooter of this.enemies.filter((enemy) => enemy.kind === 'shooter')) {
-        shooter.shotCooldown = Math.max(shooter.shotCooldown - elapsed, 0);
-        if (shooter.shotCooldown === 0) {
-          this.fireAimedProjectile(shooter.x - PROJECTILE_SIZE.width, shooter.y + (shooter.height - PROJECTILE_SIZE.height) / 2, this.profile.shooter.projectileSpeed);
-          shooter.shotCooldown = this.profile.shooter.shotInterval;
-        }
+    for (const shooter of this.enemies.filter((enemy) => enemy.kind === 'shooter')) {
+      shooter.shotCooldown = Math.max(shooter.shotCooldown - elapsed, 0);
+      if (shooter.shotCooldown === 0) {
+        this.fireAimedProjectile(shooter.x - PROJECTILE_SIZE.width, shooter.y + (shooter.height - PROJECTILE_SIZE.height) / 2, this.profile.shooter.projectileSpeed);
+        shooter.shotCooldown = this.profile.shooter.shotInterval;
       }
     }
     if (this.boss) {
@@ -266,9 +263,11 @@ export class GameSession {
   }
 
   private updateStage(elapsed: number, events: GameplayEvents): void {
-    if (!this.stage.advance(elapsed)) return;
-    events.phaseChanged = true;
-    if (this.phase === 'boss') this.startBossBattle();
+    const stageUpdate = this.stage.update(elapsed);
+    for (const kind of stageUpdate.spawnKinds) this.spawnEnemy(kind);
+    if (!stageUpdate.waveChanged) return;
+    events.waveChanged = true;
+    if (stageUpdate.bossStarted) this.startBossBattle();
   }
 
   private startBossBattle(): void {

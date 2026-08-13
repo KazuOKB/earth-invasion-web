@@ -1,4 +1,4 @@
-import type { GamePhase } from '../data/profiles';
+import type { EnemyKind } from '../data/waves';
 
 export interface Body {
   x: number;
@@ -14,7 +14,7 @@ export interface MovingBody extends Body {
 
 export interface Enemy extends Body {
   id: number;
-  kind: Exclude<GamePhase, 'boss'>;
+  kind: EnemyKind;
   speed: number;
   trackingSpeed: number;
   shotCooldown: number;
@@ -31,7 +31,7 @@ export interface GameplayEvents {
   destroyed: Array<{ x: number; y: number; reward: number }>;
   bossHits: Array<{ x: number; y: number }>;
   playerHit: 'contact' | 'projectile' | null;
-  phaseChanged: boolean;
+  waveChanged: boolean;
   finished: 'clear' | 'game-over' | null;
 }
 

@@ -14,7 +14,7 @@ export class RulesScene extends Phaser.Scene {
     const rules = [
       ['MOVE', '↑ / ↓  Move the UFO'],
       ['ATTACK', 'Z  Hold to fire the beam'],
-      ['SURVIVE', 'Clear meteor, chaser and shooter phases'],
+      ['SURVIVE', 'Clear seven invasion waves, then defeat the boss'],
       ['DAMAGE', 'Avoid enemies and red projectiles'],
       ['GOAL', 'Defeat the Earth Defense Boss'],
       ['RETURN', 'ENTER / ESC  Return to Title'],

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GAME_HEIGHT, GAME_WIDTH, HUD_HEIGHT } from '../constants';
 import { PROFILES } from '../data/profiles';
+import { STAGE_1_WAVES } from '../data/waves';
 import { GameSession } from './GameSession';
 import type { Enemy, GameplayEvents, MovingBody, PlayerCommand } from './types';
 
@@ -103,8 +104,9 @@ describe('GameSession characterization', () => {
     const first = createSession(sequence(values));
     const second = createSession(sequence(values));
 
-    first.update(idle, PROFILES.test.meteor.interval);
-    second.update(idle, PROFILES.test.meteor.interval);
+    const firstSpawnDelay = STAGE_1_WAVES[0].enemies[0].interval * PROFILES.test.wave.intervalScale;
+    first.update(idle, firstSpawnDelay);
+    second.update(idle, firstSpawnDelay);
 
     expect(first.enemies).toEqual(second.enemies);
     expect(first.enemies[0].kind).toBe('meteor');
@@ -113,23 +115,23 @@ describe('GameSession characterization', () => {
     );
   });
 
-  it('reuses the Test profile to advance all short phases and spawn the boss', () => {
+  it('reuses the Test profile to advance all short waves and spawn the boss', () => {
     const session = createSession(() => 0);
 
-    expect(session.phase).toBe('meteor');
-    expect(session.remainingSeconds).toBe(PROFILES.test.phaseDurations.meteor);
+    expect(session.waveNumber).toBe(1);
+    expect(session.waveCount).toBe(STAGE_1_WAVES.length);
 
-    const meteorFinished = session.update(idle, PROFILES.test.phaseDurations.meteor);
-    expect(meteorFinished.phaseChanged).toBe(true);
-    expect(session.phase).toBe('chaser');
-    expect(session.remainingSeconds).toBe(PROFILES.test.phaseDurations.chaser);
+    for (let waveNumber = 1; waveNumber <= STAGE_1_WAVES.length; waveNumber += 1) {
+      const remaining = session.remainingSeconds;
+      expect(remaining).not.toBeNull();
+      if (remaining === null) return;
+      const events = session.update(idle, remaining);
+      expect(events.waveChanged).toBe(true);
+      session.enemies = [];
+      session.enemyProjectiles = [];
+    }
 
-    session.update(idle, PROFILES.test.phaseDurations.chaser);
-    expect(session.phase).toBe('shooter');
-
-    const shooterFinished = session.update(idle, PROFILES.test.phaseDurations.shooter);
-    expect(shooterFinished.phaseChanged).toBe(true);
-    expect(session.phase).toBe('boss');
+    expect(session.waveNumber).toBeNull();
     expect(session.remainingSeconds).toBeNull();
     expect(session.enemies).toHaveLength(0);
     expect(session.enemyProjectiles).toHaveLength(0);
@@ -188,7 +190,11 @@ function sequence(values: number[]): () => number {
 }
 
 function advanceToBoss(session: GameSession): void {
-  session.update(idle, PROFILES.test.phaseDurations.meteor);
-  session.update(idle, PROFILES.test.phaseDurations.chaser);
-  session.update(idle, PROFILES.test.phaseDurations.shooter);
+  while (session.waveNumber !== null) {
+    const remaining = session.remainingSeconds;
+    if (remaining === null) return;
+    session.update(idle, remaining);
+    session.enemies = [];
+    session.enemyProjectiles = [];
+  }
 }
